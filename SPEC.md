@@ -17,6 +17,7 @@ This file defines intended behavior. [PROTOCOL.md](PROTOCOL.md) defines the pinn
 - A send is delivered only after a matching server nonce acknowledgment. Uncertain sends are retried only within 23 hours of their first attempt; older sends become blocked for operator reconciliation. No indefinite exactly-once promise. Server message deletion can also remove nonce protection inside the window.
 - Raster image bytes and dimensions are bounded before decode; images are decoded and re-encoded as PNG to strip metadata. No SVG, video, arbitrary page scraping or private-network feeds in v1.
 - YAML seeds missing subscriptions. Durable chat removals persist across restart; SQLite is authoritative after seeding.
+- Password mode discards sessions refused as described in [PROTOCOL.md](PROTOCOL.md). Retry login on the next eligible reconnect, at most once per five minutes for recovery attempts. Preserve cached sessions across transient network errors, reread token files on every reconnect and verify the registered bot ID before resuming work.
 - One OS file lock per database prevents two instances. Shutdown is cancellation-aware. Secrets never appear in logging.
 
 ## Architecture and limits

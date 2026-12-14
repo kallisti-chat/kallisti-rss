@@ -12,17 +12,20 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
 // Dialer retains a password-login session only in memory across reconnects.
 // Local credentials are reread on a new login; no credential files are written.
 type Dialer struct {
-	cfg     Config
-	client  *http.Client
-	mu      sync.Mutex
-	token   string
-	expires time.Time
+	cfg       Config
+	client    *http.Client
+	mu        sync.Mutex
+	token     string
+	expires   time.Time
+	rejected  *atomic.Bool
+	nextLogin time.Time
 }
 
 func NewDialer(c Config) *Dialer { return &Dialer{cfg: c, client: serverClient()} }
@@ -99,21 +102,43 @@ func validToken(s string) bool {
 func (d *Dialer) Connect(ctx context.Context) (*Connection, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	var e error
 	if d.cfg.TokenFile != "" {
-		d.token, e = readSecret(d.cfg.TokenFile)
-		if e != nil {
-			return nil, e
+		token, err := readSecret(d.cfg.TokenFile)
+		if err != nil {
+			return nil, err
 		}
-		if !validToken(d.token) {
+		if !validToken(token) {
 			return nil, errors.New("invalid session token file")
 		}
-	} else if d.token == "" || time.Now().After(d.expires) {
-		d.token, e = login(ctx, d.cfg, d.client)
-		if e != nil {
-			return nil, e
-		}
-		d.expires = time.Now().Add(29 * 24 * time.Hour)
+		return dialConnection(ctx, d.cfg, token, d.client)
 	}
-	return dialConnection(ctx, d.cfg, d.token, d.client)
+	refresh := d.rejected != nil && d.rejected.Load()
+	if refresh {
+		d.token = ""
+	}
+	now := time.Now()
+	if d.token == "" || now.After(d.expires) {
+		if now.Before(d.nextLogin) {
+			return nil, errors.New("password login retry deferred")
+		}
+		token, err := login(ctx, d.cfg, d.client)
+		// allow one prompt refresh, then limit further recovery attempts even if login fails.
+		if refresh {
+			d.nextLogin = now.Add(5 * time.Minute)
+		}
+		if err != nil {
+			return nil, err
+		}
+		d.token = token
+		d.expires = now.Add(29 * 24 * time.Hour)
+		d.rejected = new(atomic.Bool)
+	}
+	conn, err := dialConnection(ctx, d.cfg, d.token, d.client)
+	if errors.Is(err, errSessionRejected) {
+		d.token = ""
+		d.rejected.Store(true)
+	} else if err == nil {
+		d.rejected = conn.rejected
+	}
+	return conn, err
 }

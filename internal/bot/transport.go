@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -38,6 +39,7 @@ type Connection struct {
 	events      chan Event
 	Commands    chan Message
 	done        chan struct{}
+	rejected    *atomic.Bool
 	mu          sync.Mutex
 	self        uint32
 	UploadMax   int64
@@ -91,6 +93,13 @@ func ints(b []byte) (map[protowire.Number]uint64, error) {
 	return m, nil
 }
 
+var errSessionRejected = errors.New("server rejected authentication")
+
+func sessionExpired(err error) bool {
+	var closeErr websocket.CloseError
+	return errors.As(err, &closeErr) && closeErr.Code == websocket.StatusPolicyViolation && closeErr.Reason == "session expired"
+}
+
 func dialConnection(ctx context.Context, cfg Config, token string, client *http.Client) (*Connection, error) {
 	u := strings.TrimRight(cfg.Server, "/")
 	wsURL := "wss" + strings.TrimPrefix(u, "https") + "/ws"
@@ -102,8 +111,11 @@ func dialConnection(ctx context.Context, cfg Config, token string, client *http.
 	h.Set("Origin", cfg.Origin)
 	handshake, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	ws, _, e := websocket.Dial(handshake, wsURL, &websocket.DialOptions{HTTPClient: client, HTTPHeader: h, Subprotocols: []string{"kallisti"}})
+	ws, resp, e := websocket.Dial(handshake, wsURL, &websocket.DialOptions{HTTPClient: client, HTTPHeader: h, Subprotocols: []string{"kallisti"}})
 	if e != nil {
+		if resp != nil && (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden) {
+			return nil, errSessionRejected
+		}
 		return nil, errors.New("server websocket connection failed")
 	}
 	ws.SetReadLimit(8 << 20)
@@ -125,6 +137,9 @@ func dialConnection(ctx context.Context, cfg Config, token string, client *http.
 	for !ready || !synced {
 		typ, b, e := ws.Read(handshake)
 		if e != nil {
+			if sessionExpired(e) {
+				return fail(errSessionRejected)
+			}
 			return fail(errors.New("handshake failed or timed out"))
 		}
 		if typ == websocket.MessageText {
@@ -156,7 +171,7 @@ func dialConnection(ctx context.Context, cfg Config, token string, client *http.
 				}
 				switch t {
 				case 4:
-					return fail(errors.New("server rejected authentication"))
+					return fail(errSessionRejected)
 				case 5:
 					session = fields[1]
 					synced = true
@@ -188,7 +203,7 @@ func dialConnection(ctx context.Context, cfg Config, token string, client *http.
 			return fail(errors.New("configured text channel not visible"))
 		}
 	}
-	c := &Connection{ws: ws, cfg: cfg, client: client, events: make(chan Event, 32), Commands: make(chan Message, 256), done: make(chan struct{}), self: self, UploadMax: readyEvent.UploadMax, maxUploads: readyEvent.MaxUploads}
+	c := &Connection{rejected: new(atomic.Bool), ws: ws, cfg: cfg, client: client, events: make(chan Event, 32), Commands: make(chan Message, 256), done: make(chan struct{}), self: self, UploadMax: readyEvent.UploadMax, maxUploads: readyEvent.MaxUploads}
 	c.discovery = Discovery{BotUserID: self, Channels: readyEvent.Channels}
 	for session, id := range users {
 		c.discovery.OnlineRegistered = append(c.discovery.OnlineRegistered, RegisteredUser{Session: session, ID: id, Name: names[session]})
@@ -203,6 +218,9 @@ func (c *Connection) read(ctx context.Context) {
 	for {
 		t, b, e := c.ws.Read(ctx)
 		if e != nil {
+			if sessionExpired(e) {
+				c.rejected.Store(true)
+			}
 			return
 		}
 		if t != websocket.MessageText {

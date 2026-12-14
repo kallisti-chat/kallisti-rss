@@ -605,3 +605,18 @@ Host: macOS arm64, Go 1.27.4, Docker available.
 | Hosted GitHub Actions on this change, Linux run of the Compose runtime check, live upstream interoperability | UNRUN |
 
 No live feed or account access, messages, credentials, push or deployment was performed.
+
+## Rejected password sessions (#17)
+
+On 2026-12-13, Linux amd64 with Go 1.27.4, the original dialer reused the
+refused token in all five synthetic refusal cases in TestSessionRecovery.
+The updated dialer passed those cases and retained its token for HTTP 503
+and unrelated policy closures. TestSessionRecoveryLimit covered repeated
+refusals and failed reauthentication. TestRejectedTokenFileReread covered
+operator token replacement. These results supersede the earlier restart
+requirement for the refusal signals described in PROTOCOL.md.
+
+Local PASS for changed-code lint and `make release-check` including race
+tests, offline demo, 66,446 fuzz executions, zero called vulnerabilities
+(two module-only findings) and zero gosec issues. Docker, hosted CI and
+live session revocation were not exercised for this change.
