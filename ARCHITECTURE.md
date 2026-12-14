@@ -80,7 +80,7 @@ EXTERNAL: upstream acknowledgment correctness, 24-hour nonce lookup and public-b
 
 ## Management and trust boundaries
 
-The server is trusted for identity and acknowledgment assertions; verified TLS authenticates that fixed origin. Passwords go only to `/api/login`; session bearer tokens go only to `/ws`; one-use upload tokens go only to `/api/upload`. Server redirects are refused. Token files are reread on reconnect; password sessions are reused in memory rather than automatically replaced after every rejection.
+The server is trusted for identity and acknowledgment assertions; verified TLS authenticates that fixed origin. Passwords go only to `/api/login`; session bearer tokens go only to `/ws`; one-use upload tokens go only to `/api/upload`. Server redirects are refused. Token files are reread on reconnect; password sessions are cached in memory until expiry or refusal. The reader flags an expired session before signaling disconnect. Only the dialer performs recovery login, subject to a five-minute cooldown.
 
 `Config.Authorized` requires a present registered uint32 ID, `verified=true`, membership in `admin_ids` and a configured destination. `Engine.Command` also bounds text, requires a positive message ID and the `!feed ` prefix. The replay marker, channel-scoped SQL change and queued reply commit atomically. Add validates URL syntax/policy without fetching on the reader; DNS/public-address validation occurs on later fetch. Pause/remove never remove existing outbox work.
 

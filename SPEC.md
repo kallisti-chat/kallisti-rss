@@ -17,6 +17,7 @@ This file defines intended behavior. [PROTOCOL.md](PROTOCOL.md) defines the pinn
 - A send is delivered only after a matching server nonce acknowledgment. Uncertain sends are retried only within 23 hours of their first attempt; older sends become blocked for operator reconciliation. No indefinite exactly-once promise. Server message deletion can also remove nonce protection inside the window.
 - Raster image bytes and dimensions are bounded before decode; images are decoded and re-encoded as PNG to strip metadata. No SVG, video, arbitrary page scraping or private-network feeds in v1.
 - YAML seeds missing subscriptions. Durable chat removals persist across restart; SQLite is authoritative after seeding.
+- Password mode discards sessions refused as described in [PROTOCOL.md](PROTOCOL.md). Retry login on the next eligible reconnect, at most once per five minutes for recovery attempts. Preserve cached sessions across transient network errors, reread token files on every reconnect and verify the registered bot ID before resuming work.
 - One OS file lock per database prevents two instances. Shutdown is cancellation-aware. Secrets never appear in logging.
 
 ## Architecture and limits
@@ -111,7 +112,7 @@ Back up while stopped: preserve the whole data directory, any WAL/SHM files, con
 
 ## Build, fixtures and completion contract
 
-Use Go 1.27.4 or newer with the pinned module graph. The CGO-free binary embeds the pure-Go SQLite driver; normal operation still needs config, a secret file, writable local storage, CA trust and the external Kallisti/feed services. Initial builds/scans can download toolchains, modules and scanner data. Runtime tests use synthetic fixtures, not production accounts.
+Use Go 1.27.5 or newer with the pinned module graph. The CGO-free binary embeds the pure-Go SQLite driver; normal operation still needs config, a secret file, writable local storage, CA trust and the external Kallisti/feed services. Initial builds/scans can download toolchains, modules and scanner data. Runtime tests use synthetic fixtures, not production accounts.
 
 `make release-check` comprises `make check`, `make serve-demo`, `make fuzz` and `make security`. These run formatting verification, vet, race/unit/integration tests, native build, credential-free demo, ten-second parser fuzzing, govulncheck and gosec. Packaging additionally runs both scripts under `scripts/`, example-config validation, compatibility-binary comparison, Compose validation and an Alpine build with the hardened network-disabled demo. GitHub CI executes these underlying checks; it does not publish or deploy. Docker builder and runtime use Alpine 3.24, preserving UID/GID 65532, CA certificates and license notices.
 

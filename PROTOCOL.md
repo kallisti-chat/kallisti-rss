@@ -52,9 +52,13 @@ Changed, and how it affects the bot:
 - **Ended sessions are refused.** A WebSocket bearer token that names no
   session (expired, logged out, revoked by a password change) is now closed
   with `session expired` (policy violation) instead of falling through to the
-  guest path. The bot still treats this as a failed connection. Password mode
-  logs in again after 29 days, ahead of the server's 30-day session lifetime,
-  but a revoked session still needs a restart, as documented.
+  guest path. The bot recognizes this exact close reason with code 1008
+  during the handshake or on an established connection. It also treats HTTP
+  401/403 at upgrade and a Mumble Reject frame during handshake as possible
+  session refusals. In password mode these trigger a fresh login on the next
+  eligible reconnect. A persistent Origin or account policy denial can also
+  produce these responses, so recovery logins are limited to one per five
+  minutes. Other connection errors preserve the cached session.
 - **Login from other sites is guarded.** `/api/login` from an Origin that is not
   the server's own site gets a per-name attempt limit, and a name with no web
   account gets `403`. The bot sends the configured `origin`; set it to the

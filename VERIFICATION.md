@@ -605,3 +605,32 @@ Host: macOS arm64, Go 1.27.4, Docker available.
 | Hosted GitHub Actions on this change, Linux run of the Compose runtime check, live upstream interoperability | UNRUN |
 
 No live feed or account access, messages, credentials, push or deployment was performed.
+
+## Rejected password sessions (#17)
+
+On 2026-12-13, Linux amd64 with Go 1.27.4, the original dialer reused the
+refused token in all five synthetic refusal cases in TestSessionRecovery.
+The updated dialer passed those cases and retained its token for HTTP 503
+and unrelated policy closures. TestSessionRecoveryLimit covered repeated
+refusals and failed reauthentication. TestRejectedTokenFileReread covered
+operator token replacement. These results supersede the earlier restart
+requirement for the refusal signals described in PROTOCOL.md.
+
+Local PASS for changed-code lint and `make release-check` including race
+tests, offline demo, 66,446 fuzz executions, zero called vulnerabilities
+(two module-only findings) and zero gosec issues. Docker, hosted CI and
+live session revocation were not exercised for this change.
+
+## PR #33 release check on 2026-12-14
+
+[Hosted run 49299147744](https://github.com/kallisti-chat/kallisti-rss/actions/runs/49299147744)
+failed at govulncheck on 34032b8 with GO-2026-7052, GO-2026-7051,
+GO-2026-7049 and GO-2026-7038. Updated Go and the Docker builder to
+1.27.5 and x/net to v0.64.0, which requires x/sys v0.50.0. Both modules'
+bundled license and patent files match the new versions byte for byte.
+
+Linux amd64 local PASS for module verification, changed-code lint,
+release input checks, make release-check (91,253 fuzz executions,
+govulncheck clean), example config, binary comparison, make check-deploy,
+Docker build, hardened offline demo and make check-compose. Live Kallisti
+and hosted CI on the updated pins remain unverified here.
