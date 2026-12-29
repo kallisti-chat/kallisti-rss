@@ -22,7 +22,7 @@ One Go process serves one Kallisti server/account and one local SQLite database.
 
 `Engine` holds a concrete `*Store`, `Config`, `Fetcher`, `Sender` and optional clock. `Fetcher` exposes `Fetch`; `Sender` exposes `Send` and `Upload`, with optional `MaxImages` capability. Tests replace these interfaces and the clock. Storage is not abstracted behind a repository interface: `Engine.Command` owns a SQL transaction through `Store.DB`. Parser, transport and database types live together in `internal/bot`; there is no separate domain/service layer or public library API.
 
-[go.mod](go.mod) pins coder/websocket, protowire, yaml.v3, modernc SQLite, x/sys for Unix locks, x/net for HTML and x/image for WebP. There is no copied generated upstream protobuf implementation. Builds disable CGO; Unix file locking makes Windows support unestablished.
+[go.mod](go.mod) pins coder/websocket, protowire, yaml.v3, modernc SQLite, x/sys for Unix locks, x/net for HTML and x/image for WebP. goleak is pinned for tests only. There is no copied generated upstream protobuf implementation. Builds disable CGO; Unix file locking makes Windows support unestablished.
 
 ## Startup and concurrency
 
