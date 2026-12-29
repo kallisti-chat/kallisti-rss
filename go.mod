@@ -4,6 +4,7 @@ go 1.27.5
 
 require (
 	github.com/coder/websocket v1.8.15
+	go.uber.org/goleak v1.3.1-0.20260915222441-b656bfda2fbf
 	golang.org/x/image v0.46.0
 	golang.org/x/net v0.64.0
 	golang.org/x/sys v0.50.0
